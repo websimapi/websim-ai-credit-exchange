@@ -111,12 +111,15 @@ function App() {
       
       const result = await response.json();
 
-      // Store the transaction
+      // Extract the completion text from the response
+      const responseText = result.completion || result.toString();
+
+      // Store the transaction with the text response
       await room.collection('credit_transaction').create({
         requester_username: incomingRequest.requesterUsername,
         provider_username: room.party.client.username,
         prompt: incomingRequest.prompt,
-        response: result,
+        response: responseText,
         credits: incomingRequest.credits
       });
 
@@ -126,7 +129,7 @@ function App() {
       room.send({
         type: 'credit_response',
         targetUsername: incomingRequest.requesterUsername,
-        response: result
+        response: responseText
       });
 
       setIncomingRequest(null);
@@ -224,7 +227,11 @@ function App() {
               {new Date(transaction.created_at).toLocaleString()}
             </div>
             <div className="prompt">{transaction.prompt}</div>
-            <div className="response">{transaction.response}</div>
+            <div className="response">
+              {typeof transaction.response === 'string' 
+                ? transaction.response 
+                : JSON.stringify(transaction.response, null, 2)}
+            </div>
           </div>
         ))}
       </div>
