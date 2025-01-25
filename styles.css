@@ -196,14 +196,31 @@ input[type="number"] {
   font-size: 0.9rem;
 }
 
+.response-text {
+  background: #f6f8fa;
+  padding: 1rem;
+  border-radius: 4px;
+  margin: 0.5rem 0;
+  white-space: pre-wrap;
+  font-family: monospace;
+}
+
 .response-iframe {
   width: 100%;
-  min-height: 200px;
+  min-height: 300px;
   border: 1px solid #e1e4e8;
   border-radius: 4px;
   margin: 0.5rem 0;
   background: white;
   display: block;
+}
+
+.response-container {
+  margin: 1rem 0;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #e1e4e8;
+  border-radius: 4px;
 }
 
 .response pre {
@@ -217,8 +234,4 @@ input[type="number"] {
 
 .response code {
   font-family: monospace;
-}
-
-.response-container {
-  margin: 0.5rem 0;
 }

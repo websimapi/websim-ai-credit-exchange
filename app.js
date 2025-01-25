@@ -104,7 +104,33 @@ function App() {
           'Accept': 'application/json',
         },
         body: JSON.stringify({
-          prompt: incomingRequest.prompt,
+          prompt: `You are a web development expert who creates client-side code. Your task is to respond to this prompt by generating HTML, CSS, and JavaScript code.
+
+          Requirements:
+          - Use only client-side code (HTML, CSS, JavaScript)
+          - Do not reference external assets or images
+          - Use inline SVG for graphics
+          - Structure your response using code blocks with language identifiers
+          - Each code block should start with \`\`\`html, \`\`\`css, or \`\`\`javascript
+
+          Example Response Format:
+          \`\`\`html
+          <div class="my-component">
+            <!-- HTML content here -->
+          </div>
+          \`\`\`
+
+          \`\`\`css
+          .my-component {
+            /* CSS styles here */
+          }
+          \`\`\`
+
+          \`\`\`javascript
+          // JavaScript code here
+          \`\`\`
+
+          User Prompt: ${incomingRequest.prompt}`,
           data: null
         }),
       });
@@ -218,8 +244,8 @@ function App() {
         <div className="response-container">
           {/* Render text content */}
           {text.length > 0 && text.map((txt, i) => (
-            <div key={`text-${i}`} className="response">
-              {typeof txt === 'string' ? txt : JSON.stringify(txt)}
+            <div key={`text-${i}`} className="response-text">
+              {txt}
             </div>
           ))}
 
@@ -238,15 +264,21 @@ function App() {
                     <head>
                       <meta charset="UTF-8">
                       <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                      <style>
+                        ${css.join('\n')}
+                      </style>
                     </head>
                     <body>
-                      ${typeof htmlContent === 'string' ? htmlContent : ''}
+                      ${htmlContent}
+                      <script>
+                        ${js.join('\n')}
+                      </script>
                     </body>
                   </html>
                 `);
                 doc.close();
               }
-            }, [htmlContent]);
+            }, [htmlContent, css.join('\n'), js.join('\n')]);
 
             return (
               <iframe 
@@ -257,38 +289,6 @@ function App() {
                 title={`response-${i}`}
               />
             );
-          })}
-
-          {/* Apply CSS */}
-          {css.length > 0 && css.map((cssContent, i) => {
-            const styleId = `style-${transaction.id}-${i}`;
-            React.useEffect(() => {
-              let styleElement = document.getElementById(styleId);
-              if (!styleElement) {
-                styleElement = document.createElement('style');
-                styleElement.id = styleId;
-                document.head.appendChild(styleElement);
-              }
-              styleElement.textContent = typeof cssContent === 'string' ? cssContent : '';
-              return () => styleElement.remove();
-            }, [cssContent]);
-            return null;
-          })}
-
-          {/* Execute JavaScript */}
-          {js.length > 0 && js.map((jsContent, i) => {
-            React.useEffect(() => {
-              try {
-                if (typeof jsContent === 'string') {
-                  // Create a new function to execute the code in a separate scope
-                  const executeJS = new Function(jsContent);
-                  executeJS();
-                }
-              } catch (error) {
-                console.error('Error executing JavaScript:', error);
-              }
-            }, [jsContent]);
-            return null;
           })}
         </div>
       );
