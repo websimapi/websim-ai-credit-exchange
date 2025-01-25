@@ -89,6 +89,22 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.reject-button {
+  background: #dc3545;
+}
+
+.reject-button:hover {
+  background: #c82333;
+}
+
+.accept-button {
+  background: #28a745;
+}
+
+.accept-button:hover {
+  background: #218838;
+}
+
 .credit-form {
   display: flex;
   gap: 1rem;

@@ -6,6 +6,7 @@ function App() {
   const [success, setSuccess] = React.useState(null);
   const [promptRequest, setPromptRequest] = React.useState(null);
   const [pendingRequest, setPendingRequest] = React.useState(null);
+  const [incomingRequest, setIncomingRequest] = React.useState(null);
 
   // Get current offers from the collection
   const offers = React.useSyncExternalStore(
@@ -85,6 +86,17 @@ function App() {
 
   const handleProcessAIRequest = async (data) => {
     try {
+      // Show the incoming request modal to the credit owner
+      setIncomingRequest(data);
+    } catch (err) {
+      console.error('Failed to process AI request:', err);
+    }
+  };
+
+  const handleAcceptRequest = async () => {
+    if (!incomingRequest) return;
+
+    try {
       const response = await fetch('/api/ai_completion', {
         method: 'POST',
         headers: {
@@ -92,7 +104,7 @@ function App() {
           'Accept': 'application/json',
         },
         body: JSON.stringify({
-          prompt: data.prompt,
+          prompt: incomingRequest.prompt,
           data: null
         }),
       });
@@ -101,24 +113,40 @@ function App() {
 
       // Store the transaction
       await room.collection('credit_transaction').create({
-        requester_username: data.requesterUsername,
+        requester_username: incomingRequest.requesterUsername,
         provider_username: room.party.client.username,
-        prompt: data.prompt,
+        prompt: incomingRequest.prompt,
         response: result,
-        credits: data.credits
+        credits: incomingRequest.credits
       });
 
       // Delete the used offer
-      await room.collection('credit_offer').delete(data.offerId);
+      await room.collection('credit_offer').delete(incomingRequest.offerId);
 
       room.send({
         type: 'credit_response',
-        targetUsername: data.requesterUsername,
+        targetUsername: incomingRequest.requesterUsername,
         response: result
       });
+
+      setIncomingRequest(null);
+      setSuccess('Response sent successfully!');
+      setTimeout(() => setSuccess(null), 3000);
     } catch (err) {
-      console.error('Failed to process AI request:', err);
+      setError('Failed to process request');
+      console.error(err);
     }
+  };
+
+  const handleRejectRequest = () => {
+    if (!incomingRequest) return;
+    
+    room.send({
+      type: 'credit_rejected',
+      targetUsername: incomingRequest.requesterUsername
+    });
+    
+    setIncomingRequest(null);
   };
 
   // Handle incoming messages
@@ -129,6 +157,10 @@ function App() {
         handleProcessAIRequest(data);
       } else if (data.type === 'credit_response' && data.targetUsername === room.party.client.username) {
         setPendingRequest(null);
+      } else if (data.type === 'credit_rejected' && data.targetUsername === room.party.client.username) {
+        setPendingRequest(null);
+        setError('Credit request was rejected');
+        setTimeout(() => setError(null), 3000);
       }
     };
   }, []);
@@ -228,6 +260,23 @@ function App() {
           <h2>Request Pending</h2>
           <p>Waiting for response from {pendingRequest.targetUsername}...</p>
           <div className="prompt">{pendingRequest.prompt}</div>
+        </div>
+      )}
+
+      {incomingRequest && (
+        <div>
+          <div className="modal-backdrop" onClick={() => setIncomingRequest(null)} />
+          <div className="credit-request-modal">
+            <h2>Incoming Credit Request</h2>
+            <p>
+              <strong>{incomingRequest.requesterUsername}</strong> is requesting to use {incomingRequest.credits} credits
+            </p>
+            <div className="prompt">{incomingRequest.prompt}</div>
+            <div className="button-group">
+              <button onClick={handleRejectRequest} className="reject-button">Reject</button>
+              <button onClick={handleAcceptRequest} className="accept-button">Accept & Process</button>
+            </div>
+          </div>
         </div>
       )}
     </div>
