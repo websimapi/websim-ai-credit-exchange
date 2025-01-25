@@ -265,3 +265,24 @@ input[type="number"] {
   white-space: pre-wrap;
   overflow-x: auto;
 }
+
+.prompt-preview {
+  background: #f6f8fa;
+  padding: 1rem;
+  border-radius: 4px;
+  margin: 1rem 0;
+  white-space: pre-wrap;
+  font-family: monospace;
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid #e1e4e8;
+}
+
+.request-details {
+  margin: 1rem 0;
+}
+
+.request-details h3 {
+  margin: 1rem 0 0.5rem 0;
+  color: #586069;
+}

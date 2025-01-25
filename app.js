@@ -188,43 +188,44 @@ function App() {
           'Accept': 'application/json',
         },
         body: JSON.stringify({
+          prompt: incomingRequest.prompt,
           prompt: `${incomingRequest.prompt}
 
-          Please format your response according to one of these interfaces:
+            Please format your response according to one of these interfaces:
 
-          // For plain text responses:
-          interface TextResponse {
-            type: "text";
-            content: string;
-          }
-
-          // For code snippets:
-          interface CodeResponse {
-            type: "code";
-            content: {
-              html?: string;
-              css?: string;
-              javascript?: string;
+            // For plain text responses:
+            interface TextResponse {
+              type: "text";
+              content: string;
             }
-          }
 
-          Example text response:
-          {
-            "type": "text",
-            "content": "The capital of France is Paris."
-          }
-
-          Example code response:
-          {
-            "type": "code",
-            "content": {
-              "html": "<div class='greeting'>Hello World!</div>",
-              "css": ".greeting { color: blue; }",
-              "javascript": "console.log('Greeting loaded!')"
+            // For code snippets:
+            interface CodeResponse {
+              type: "code";
+              content: {
+                html?: string;
+                css?: string;
+                javascript?: string;
+              }
             }
-          }
+
+            Example text response:
+            {
+              "type": "text",
+              "content": "The capital of France is Paris."
+            }
+
+            Example code response:
+            {
+              "type": "code",
+              "content": {
+                "html": "<div class='greeting'>Hello World!</div>",
+                "css": ".greeting { color: blue; }",
+                "javascript": "console.log('Greeting loaded!')"
+              }
+            }
           `,
-          data: null
+          data: incomingRequest.prompt
         }),
       });
       
@@ -376,10 +377,15 @@ function App() {
           <div className="modal-backdrop" onClick={() => setIncomingRequest(null)} />
           <div className="credit-request-modal">
             <h2>Incoming Credit Request</h2>
-            <p>
-              <strong>{incomingRequest.requesterUsername}</strong> is requesting to use {incomingRequest.credits} credits
-            </p>
-            <div className="prompt">{incomingRequest.prompt}</div>
+            <div className="request-details">
+              <p>
+                <strong>{incomingRequest.requesterUsername}</strong> is requesting to use {incomingRequest.credits} credits
+              </p>
+              <h3>Request Prompt:</h3>
+              <div className="prompt-preview">
+                {incomingRequest.prompt}
+              </div>
+            </div>
             <div className="button-group">
               <button onClick={handleRejectRequest} className="reject-button">Reject</button>
               <button onClick={handleAcceptRequest} className="accept-button">Accept & Process</button>
