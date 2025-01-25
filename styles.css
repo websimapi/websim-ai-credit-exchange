@@ -202,7 +202,10 @@ input[type="number"] {
   border-radius: 4px;
   margin: 0.5rem 0;
   white-space: pre-wrap;
-  font-family: monospace;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-x: auto;
 }
 
 .response-iframe {
@@ -213,6 +216,8 @@ input[type="number"] {
   margin: 0.5rem 0;
   background: white;
   display: block;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  resize: vertical;
 }
 
 .response-container {
@@ -221,6 +226,7 @@ input[type="number"] {
   background: #fff;
   border: 1px solid #e1e4e8;
   border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
 }
 
 .response pre {

@@ -97,6 +97,7 @@ function App() {
     if (!incomingRequest) return;
 
     try {
+      // First, let's handle the API request with better error handling
       const response = await fetch('/api/ai_completion', {
         method: 'POST',
         headers: {
@@ -104,44 +105,57 @@ function App() {
           'Accept': 'application/json',
         },
         body: JSON.stringify({
-          prompt: `You are a web development expert who creates client-side code. Your task is to respond to this prompt by generating HTML, CSS, and JavaScript code.
+          prompt: `You are a web development expert who creates client-side code. Respond to the following prompt by generating HTML, CSS, and JavaScript code that can run directly in the browser.
 
-          Requirements:
-          - Use only client-side code (HTML, CSS, JavaScript)
-          - Do not reference external assets or images
-          - Use inline SVG for graphics
-          - Structure your response using code blocks with language identifiers
-          - Each code block should start with \`\`\`html, \`\`\`css, or \`\`\`javascript
-
-          Example Response Format:
+          IMPORTANT REQUIREMENTS:
+          - ONLY use client-side code (HTML, CSS, JavaScript)
+          - NO server-side code or external dependencies
+          - NO external images or assets
+          - Use inline SVG for any graphics
+          - Ensure all code is complete and self-contained
+          - Format code in clear blocks with language markers
+          
+          FORMAT YOUR RESPONSE EXACTLY LIKE THIS:
           \`\`\`html
-          <div class="my-component">
-            <!-- HTML content here -->
+          <div class="example">
+            <!-- Your HTML here -->
           </div>
           \`\`\`
-
+          
           \`\`\`css
-          .my-component {
-            /* CSS styles here */
+          .example {
+            /* Your CSS here */
           }
           \`\`\`
-
+          
           \`\`\`javascript
-          // JavaScript code here
+          // Your JavaScript here
           \`\`\`
-
-          User Prompt: ${incomingRequest.prompt}`,
+          
+          USER PROMPT: ${incomingRequest.prompt}`,
           data: null
         }),
       });
       
+      if (!response.ok) {
+        throw new Error(`API request failed with status ${response.status}`);
+      }
+
       const result = await response.json();
 
+      if (!result || !result.completion) {
+        throw new Error('Invalid response format from API');
+      }
+
       // Extract the completion text from the response
-      const responseText = result.completion || result.toString();
+      const responseText = result.completion;
 
       // Parse response for HTML/CSS/JS content
       const parsedResponse = parseAIResponse(responseText);
+
+      if (!parsedResponse) {
+        throw new Error('Failed to parse AI response');
+      }
 
       // Store the transaction with the parsed response
       await room.collection('credit_transaction').create({
@@ -167,8 +181,9 @@ function App() {
       setSuccess('Response sent successfully!');
       setTimeout(() => setSuccess(null), 3000);
     } catch (err) {
-      setError('Failed to process request');
-      console.error(err);
+      console.error('Error processing request:', err);
+      setError(err.message || 'Failed to process request');
+      setTimeout(() => setError(null), 3000);
     }
   };
 
@@ -185,6 +200,11 @@ function App() {
 
   // Function to parse AI response and extract HTML/CSS/JS
   const parseAIResponse = (text) => {
+    if (!text || typeof text !== 'string') {
+      console.error('Invalid text input to parseAIResponse:', text);
+      return null;
+    }
+
     const result = {
       html: [],
       css: [],
@@ -192,114 +212,108 @@ function App() {
       text: []
     };
 
-    // Look for code blocks with language identifiers
-    const codeBlockRegex = /```(\w+)?\n([\s\S]*?)```/g;
-    let lastIndex = 0;
-    let match;
+    try {
+      // Look for code blocks with language identifiers
+      const codeBlockRegex = /```(\w+)?\n([\s\S]*?)```/g;
+      let lastIndex = 0;
+      let match;
 
-    while ((match = codeBlockRegex.exec(text)) !== null) {
-      // Add any text before this code block
-      if (match.index > lastIndex) {
-        result.text.push(text.slice(lastIndex, match.index).trim());
+      while ((match = codeBlockRegex.exec(text)) !== null) {
+        // Add any text before this code block
+        if (match.index > lastIndex) {
+          const beforeText = text.slice(lastIndex, match.index).trim();
+          if (beforeText) {
+            result.text.push(beforeText);
+          }
+        }
+
+        const lang = (match[1] || '').toLowerCase();
+        const code = match[2].trim();
+
+        if (code) {
+          if (lang === 'html') {
+            result.html.push(code);
+          } else if (lang === 'css') {
+            result.css.push(code);
+          } else if (lang === 'javascript' || lang === 'js') {
+            result.js.push(code);
+          } else {
+            result.text.push(code);
+          }
+        }
+
+        lastIndex = match.index + match[0].length;
       }
 
-      const lang = match[1]?.toLowerCase();
-      const code = match[2].trim();
-
-      if (lang === 'html') {
-        result.html.push(code);
-      } else if (lang === 'css') {
-        result.css.push(code);
-      } else if (lang === 'javascript' || lang === 'js') {
-        result.js.push(code);
-      } else {
-        result.text.push(code);
+      // Add any remaining text
+      if (lastIndex < text.length) {
+        const remainingText = text.slice(lastIndex).trim();
+        if (remainingText) {
+          result.text.push(remainingText);
+        }
       }
 
-      lastIndex = match.index + match[0].length;
+      return result;
+    } catch (err) {
+      console.error('Error parsing AI response:', err);
+      return null;
     }
-
-    // Add any remaining text
-    if (lastIndex < text.length) {
-      result.text.push(text.slice(lastIndex).trim());
-    }
-
-    return result;
   };
 
   // Function to render AI response content
   const renderAIResponse = (transaction) => {
-    if (!transaction.response) return null;
+    if (!transaction || !transaction.parsed_response) return null;
 
-    // If it's a string response without parsed content, render directly
-    if (typeof transaction.response === 'string' && !transaction.parsed_response) {
-      return <div className="response">{transaction.response}</div>;
-    }
+    const { html = [], css = [], js = [], text = [] } = transaction.parsed_response;
 
-    // Handle parsed response components
-    if (transaction.parsed_response) {
-      const { html = [], css = [], js = [], text = [] } = transaction.parsed_response;
-
-      return (
-        <div className="response-container">
-          {/* Render text content */}
-          {text.length > 0 && text.map((txt, i) => (
-            <div key={`text-${i}`} className="response-text">
-              {txt}
-            </div>
-          ))}
-
-          {/* Render HTML content in iframes */}
-          {html.length > 0 && html.map((htmlContent, i) => {
-            const iframeId = `iframe-${transaction.id}-${i}`;
-            
-            React.useEffect(() => {
-              const iframe = document.getElementById(iframeId);
-              if (iframe) {
-                const doc = iframe.contentDocument;
-                doc.open();
-                doc.write(`
-                  <!DOCTYPE html>
-                  <html>
-                    <head>
-                      <meta charset="UTF-8">
-                      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                      <style>
-                        ${css.join('\n')}
-                      </style>
-                    </head>
-                    <body>
-                      ${htmlContent}
-                      <script>
-                        ${js.join('\n')}
-                      </script>
-                    </body>
-                  </html>
-                `);
-                doc.close();
-              }
-            }, [htmlContent, css.join('\n'), js.join('\n')]);
-
-            return (
-              <iframe 
-                key={`html-${i}`}
-                id={iframeId}
-                className="response-iframe"
-                sandbox="allow-scripts allow-same-origin"
-                title={`response-${i}`}
-              />
-            );
-          })}
-        </div>
-      );
-    }
-
-    // Fallback for unexpected response format
     return (
-      <div className="response">
-        {typeof transaction.response === 'string' 
-          ? transaction.response 
-          : JSON.stringify(transaction.response, null, 2)}
+      <div className="response-container">
+        {text.length > 0 && text.map((txt, i) => (
+          <div key={`text-${i}`} className="response-text">
+            {txt}
+          </div>
+        ))}
+
+        {html.length > 0 && html.map((htmlContent, i) => {
+          const iframeId = `iframe-${transaction.id}-${i}`;
+          
+          React.useEffect(() => {
+            const iframe = document.getElementById(iframeId);
+            if (iframe) {
+              const doc = iframe.contentDocument;
+              doc.open();
+              doc.write(`
+                <!DOCTYPE html>
+                <html>
+                  <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <style>
+                      ${css.join('\n')}
+                    </style>
+                  </head>
+                  <body>
+                    ${htmlContent}
+                    <script>
+                      ${js.join('\n')}
+                    </script>
+                  </body>
+                </html>
+              `);
+              doc.close();
+            }
+          }, []);
+
+          return (
+            <iframe 
+              key={`html-${i}`}
+              id={iframeId}
+              className="response-iframe"
+              sandbox="allow-scripts allow-same-origin"
+              title={`response-${i}`}
+            />
+          );
+        })}
       </div>
     );
   };
