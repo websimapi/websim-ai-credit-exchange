@@ -107,29 +107,31 @@ function App() {
         body: JSON.stringify({
           prompt: `You are a web development expert who creates client-side code. Respond to the following prompt by generating HTML, CSS, and JavaScript code that can run directly in the browser.
 
-          IMPORTANT REQUIREMENTS:
-          - ONLY use client-side code (HTML, CSS, JavaScript)
-          - NO server-side code or external dependencies
+          IMPORTANT RULES:
+          - ONLY provide client-side code (HTML, CSS, JavaScript)
+          - NO server-side code
           - NO external images or assets
-          - Use inline SVG for any graphics
-          - Ensure all code is complete and self-contained
-          - Format code in clear blocks with language markers
+          - Use inline SVG for graphics
+          - NO external dependencies or API calls
+          - Code must be complete and self-contained
+          - Code must run in a sandboxed iframe
           
-          FORMAT YOUR RESPONSE EXACTLY LIKE THIS:
-          \`\`\`html
-          <div class="example">
-            <!-- Your HTML here -->
+          FORMAT YOUR RESPONSE EXACTLY LIKE THIS EXAMPLE:
+          \`\`\`html 
+          <div class="demo">
+            <h1>Hello World</h1>
+            <!-- More HTML here -->
           </div>
           \`\`\`
           
           \`\`\`css
-          .example {
-            /* Your CSS here */
+          .demo {
+            /* CSS rules here */
           }
           \`\`\`
           
           \`\`\`javascript
-          // Your JavaScript here
+          // JavaScript code here
           \`\`\`
           
           USER PROMPT: ${incomingRequest.prompt}`,
@@ -141,9 +143,14 @@ function App() {
         throw new Error(`API request failed with status ${response.status}`);
       }
 
-      const result = await response.json();
+      let result;
+      try {
+        result = await response.json();
+      } catch (err) {
+        throw new Error('Invalid JSON response from API');
+      }
 
-      if (!result || !result.completion) {
+      if (!result || typeof result.completion !== 'string') {
         throw new Error('Invalid response format from API');
       }
 
@@ -164,12 +171,14 @@ function App() {
         prompt: incomingRequest.prompt,
         response: responseText,
         parsed_response: parsedResponse,
-        credits: incomingRequest.credits
+        credits: incomingRequest.credits,
+        status: 'completed'
       });
 
       // Delete the used offer
       await room.collection('credit_offer').delete(incomingRequest.offerId);
 
+      // Send the response back to the requester
       room.send({
         type: 'credit_response',
         targetUsername: incomingRequest.requesterUsername,
@@ -183,6 +192,35 @@ function App() {
     } catch (err) {
       console.error('Error processing request:', err);
       setError(err.message || 'Failed to process request');
+      
+      // Even if the AI request failed, we should clean up
+      try {
+        // Delete the offer since there was an error
+        if (incomingRequest.offerId) {
+          await room.collection('credit_offer').delete(incomingRequest.offerId);
+        }
+        
+        // Store the failed transaction
+        await room.collection('credit_transaction').create({
+          requester_username: incomingRequest.requesterUsername,
+          provider_username: room.party.client.username,
+          prompt: incomingRequest.prompt,
+          error: err.message,
+          status: 'failed',
+          credits: incomingRequest.credits
+        });
+
+        // Notify the requester of the failure
+        room.send({
+          type: 'credit_response_error',
+          targetUsername: incomingRequest.requesterUsername,
+          error: err.message
+        });
+      } catch (cleanupError) {
+        console.error('Error during cleanup:', cleanupError);
+      }
+      
+      setIncomingRequest(null);
       setTimeout(() => setError(null), 3000);
     }
   };
