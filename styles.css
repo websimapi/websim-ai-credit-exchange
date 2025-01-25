@@ -196,6 +196,16 @@ input[type="number"] {
   font-size: 0.9rem;
 }
 
+.text-response {
+  background: #f6f8fa;
+  padding: 1rem;
+  border-radius: 4px;
+  margin: 0.5rem 0;
+  white-space: pre-wrap;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
 .code-response {
   background: #1e1e1e;
   color: #d4d4d4;
@@ -220,6 +230,7 @@ input[type="number"] {
   overflow-x: auto;
   font-family: 'Consolas', 'Monaco', monospace;
   white-space: pre-wrap;
+  color: #d4d4d4;
 }
 
 .preview {
@@ -228,20 +239,6 @@ input[type="number"] {
   border-radius: 4px;
   margin-top: 1rem;
   color: #1a1a1a;
-}
-
-.preview h4 {
-  color: #1a1a1a;
-}
-
-.json-response {
-  background: #2d2d2d;
-  color: #d4d4d4;
-  padding: 1rem;
-  border-radius: 4px;
-  font-family: 'Consolas', 'Monaco', monospace;
-  white-space: pre-wrap;
-  overflow-x: auto;
 }
 
 .run-js-btn {
@@ -257,4 +254,14 @@ input[type="number"] {
 
 .run-js-btn:hover {
   background: #45a049;
+}
+
+.json-response {
+  background: #2d2d2d;
+  color: #d4d4d4;
+  padding: 1rem;
+  border-radius: 4px;
+  font-family: 'Consolas', 'Monaco', monospace;
+  white-space: pre-wrap;
+  overflow-x: auto;
 }

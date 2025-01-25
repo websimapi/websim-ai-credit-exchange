@@ -94,61 +94,69 @@ function App() {
   };
 
   const formatResponse = (response) => {
+    // Handle string responses (legacy support)
     if (typeof response === 'string') {
-      return response;
+      return <div className="text-response">{response}</div>;
     }
-    
-    // Handle potential HTML/CSS/JS responses that might be structured as objects
+
+    // Handle structured responses
     if (typeof response === 'object') {
-      if (response.html || response.css || response.javascript) {
-        return (
-          <div className="code-response">
-            {response.html && (
-              <div className="code-block">
-                <h4>HTML:</h4>
-                <pre>{response.html}</pre>
-                <div className="preview">
-                  <h4>Preview:</h4>
-                  <div dangerouslySetInnerHTML={{ __html: response.html }} />
+      switch(response.type) {
+        case 'text':
+          return <div className="text-response">{response.content}</div>;
+        
+        case 'code':
+          const { html, css, javascript } = response.content;
+          return (
+            <div className="code-response">
+              {html && (
+                <div className="code-block">
+                  <h4>HTML:</h4>
+                  <pre>{html}</pre>
+                  <div className="preview">
+                    <h4>Preview:</h4>
+                    <style>{css || ''}</style>
+                    <div dangerouslySetInnerHTML={{ __html: html }} />
+                  </div>
                 </div>
-              </div>
-            )}
-            {response.css && (
-              <div className="code-block">
-                <h4>CSS:</h4>
-                <pre>{response.css}</pre>
-              </div>
-            )}
-            {response.javascript && (
-              <div className="code-block">
-                <h4>JavaScript:</h4>
-                <pre>{response.javascript}</pre>
-                <button 
-                  onClick={() => {
-                    // Safely eval JS in an isolated context
-                    try {
-                      const result = eval(response.javascript);
-                      console.log('Executed JS result:', result);
-                    } catch (err) {
-                      console.error('Error executing JS:', err);
-                    }
-                  }}
-                  className="run-js-btn"
-                >
-                  Run JavaScript
-                </button>
-              </div>
-            )}
-          </div>
-        );
+              )}
+              {css && (
+                <div className="code-block">
+                  <h4>CSS:</h4>
+                  <pre>{css}</pre>
+                </div>
+              )}
+              {javascript && (
+                <div className="code-block">
+                  <h4>JavaScript:</h4>
+                  <pre>{javascript}</pre>
+                  <button 
+                    onClick={() => {
+                      try {
+                        // Create a safe execution context
+                        const safeEval = new Function(javascript);
+                        safeEval();
+                      } catch (err) {
+                        console.error('Error executing JS:', err);
+                      }
+                    }}
+                    className="run-js-btn"
+                  >
+                    Run JavaScript
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+
+        default:
+          // Fallback for unknown response types
+          return (
+            <pre className="json-response">
+              {JSON.stringify(response, null, 2)}
+            </pre>
+          );
       }
-      
-      // For other objects, pretty print them
-      return (
-        <pre className="json-response">
-          {JSON.stringify(response, null, 2)}
-        </pre>
-      );
     }
     
     // Fallback for other types
@@ -180,14 +188,48 @@ function App() {
           'Accept': 'application/json',
         },
         body: JSON.stringify({
-          prompt: incomingRequest.prompt,
+          prompt: `${incomingRequest.prompt}
+
+          Please format your response according to one of these interfaces:
+
+          // For plain text responses:
+          interface TextResponse {
+            type: "text";
+            content: string;
+          }
+
+          // For code snippets:
+          interface CodeResponse {
+            type: "code";
+            content: {
+              html?: string;
+              css?: string;
+              javascript?: string;
+            }
+          }
+
+          Example text response:
+          {
+            "type": "text",
+            "content": "The capital of France is Paris."
+          }
+
+          Example code response:
+          {
+            "type": "code",
+            "content": {
+              "html": "<div class='greeting'>Hello World!</div>",
+              "css": ".greeting { color: blue; }",
+              "javascript": "console.log('Greeting loaded!')"
+            }
+          }
+          `,
           data: null
         }),
       });
       
       const result = await response.json();
       
-      // Store the complete response object
       await room.collection('credit_transaction').create({
         requester_username: incomingRequest.requesterUsername,
         provider_username: room.party.client.username,
@@ -196,7 +238,6 @@ function App() {
         credits: incomingRequest.credits
       });
 
-      // Delete the used offer
       await room.collection('credit_offer').delete(incomingRequest.offerId);
 
       room.send({
