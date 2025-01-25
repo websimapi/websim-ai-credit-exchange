@@ -93,90 +93,6 @@ function App() {
     }
   };
 
-  const formatResponse = (response) => {
-    // Handle string responses (legacy support)
-    if (typeof response === 'string') {
-      return <div className="text-response">{response}</div>;
-    }
-
-    // Handle structured responses
-    if (typeof response === 'object') {
-      switch(response.type) {
-        case 'text':
-          return <div className="text-response">{response.content}</div>;
-        
-        case 'code':
-          const { html, css, javascript } = response.content;
-          return (
-            <div className="code-response">
-              {html && (
-                <div className="code-block">
-                  <h4>HTML:</h4>
-                  <pre>{html}</pre>
-                  <div className="preview">
-                    <h4>Preview:</h4>
-                    <style>{css || ''}</style>
-                    <div dangerouslySetInnerHTML={{ __html: html }} />
-                  </div>
-                </div>
-              )}
-              {css && (
-                <div className="code-block">
-                  <h4>CSS:</h4>
-                  <pre>{css}</pre>
-                </div>
-              )}
-              {javascript && (
-                <div className="code-block">
-                  <h4>JavaScript:</h4>
-                  <pre>{javascript}</pre>
-                  <button 
-                    onClick={() => {
-                      try {
-                        // Create a safe execution context
-                        const safeEval = new Function(javascript);
-                        safeEval();
-                      } catch (err) {
-                        console.error('Error executing JS:', err);
-                      }
-                    }}
-                    className="run-js-btn"
-                  >
-                    Run JavaScript
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-
-        default:
-          // Fallback for unknown response types
-          return (
-            <pre className="json-response">
-              {JSON.stringify(response, null, 2)}
-            </pre>
-          );
-      }
-    }
-    
-    // Fallback for other types
-    return String(response);
-  };
-
-  const renderTransaction = (transaction) => (
-    <div key={transaction.id} className="transaction">
-      <div className="transaction-meta">
-        From {transaction.provider_username} to {transaction.requester_username}
-        <br />
-        {new Date(transaction.created_at).toLocaleString()}
-      </div>
-      <div className="prompt">{transaction.prompt}</div>
-      <div className="response">
-        {formatResponse(transaction.response)}
-      </div>
-    </div>
-  );
-
   const handleAcceptRequest = async () => {
     if (!incomingRequest) return;
 
@@ -189,62 +105,36 @@ function App() {
         },
         body: JSON.stringify({
           prompt: incomingRequest.prompt,
-          prompt: `${incomingRequest.prompt}
-
-            Please format your response according to one of these interfaces:
-
-            // For plain text responses:
-            interface TextResponse {
-              type: "text";
-              content: string;
-            }
-
-            // For code snippets:
-            interface CodeResponse {
-              type: "code";
-              content: {
-                html?: string;
-                css?: string;
-                javascript?: string;
-              }
-            }
-
-            Example text response:
-            {
-              "type": "text",
-              "content": "The capital of France is Paris."
-            }
-
-            Example code response:
-            {
-              "type": "code",
-              "content": {
-                "html": "<div class='greeting'>Hello World!</div>",
-                "css": ".greeting { color: blue; }",
-                "javascript": "console.log('Greeting loaded!')"
-              }
-            }
-          `,
-          data: incomingRequest.prompt
+          data: null
         }),
       });
       
       const result = await response.json();
-      
+
+      // Extract the completion text from the response
+      const responseText = result.completion || result.toString();
+
+      // Parse response for HTML/CSS/JS content
+      const parsedResponse = parseAIResponse(responseText);
+
+      // Store the transaction with the parsed response
       await room.collection('credit_transaction').create({
         requester_username: incomingRequest.requesterUsername,
         provider_username: room.party.client.username,
         prompt: incomingRequest.prompt,
-        response: result,
+        response: responseText,
+        parsed_response: parsedResponse,
         credits: incomingRequest.credits
       });
 
+      // Delete the used offer
       await room.collection('credit_offer').delete(incomingRequest.offerId);
 
       room.send({
         type: 'credit_response',
         targetUsername: incomingRequest.requesterUsername,
-        response: result
+        response: responseText,
+        parsed_response: parsedResponse
       });
 
       setIncomingRequest(null);
@@ -265,6 +155,125 @@ function App() {
     });
     
     setIncomingRequest(null);
+  };
+
+  // Function to parse AI response and extract HTML/CSS/JS
+  const parseAIResponse = (text) => {
+    const result = {
+      html: [],
+      css: [],
+      js: [],
+      text: []
+    };
+
+    // Look for code blocks with language identifiers
+    const codeBlockRegex = /```(\w+)?\n([\s\S]*?)```/g;
+    let lastIndex = 0;
+    let match;
+
+    while ((match = codeBlockRegex.exec(text)) !== null) {
+      // Add any text before this code block
+      if (match.index > lastIndex) {
+        result.text.push(text.slice(lastIndex, match.index).trim());
+      }
+
+      const lang = match[1]?.toLowerCase();
+      const code = match[2].trim();
+
+      if (lang === 'html') {
+        result.html.push(code);
+      } else if (lang === 'css') {
+        result.css.push(code);
+      } else if (lang === 'javascript' || lang === 'js') {
+        result.js.push(code);
+      } else {
+        result.text.push(code);
+      }
+
+      lastIndex = match.index + match[0].length;
+    }
+
+    // Add any remaining text
+    if (lastIndex < text.length) {
+      result.text.push(text.slice(lastIndex).trim());
+    }
+
+    return result;
+  };
+
+  // Function to render AI response content
+  const renderAIResponse = (transaction) => {
+    if (typeof transaction.response === 'string') {
+      if (!transaction.parsed_response) {
+        // Handle legacy responses
+        return <div className="response">{transaction.response}</div>;
+      }
+
+      const { html, css, js, text } = transaction.parsed_response;
+
+      return (
+        <div className="response-container">
+          {/* Render any extracted text */}
+          {text.map((txt, i) => (
+            <div key={`text-${i}`} className="response">{txt}</div>
+          ))}
+
+          {/* Render HTML in iframes */}
+          {html.map((htmlContent, i) => {
+            const iframeId = `iframe-${transaction.id}-${i}`;
+            React.useEffect(() => {
+              const iframe = document.getElementById(iframeId);
+              if (iframe) {
+                const doc = iframe.contentDocument;
+                doc.open();
+                doc.write(htmlContent);
+                doc.close();
+              }
+            }, []);
+
+            return (
+              <iframe 
+                key={`html-${i}`}
+                id={iframeId}
+                className="response-iframe"
+                sandbox="allow-scripts allow-same-origin"
+              />
+            );
+          })}
+
+          {/* Apply CSS */}
+          {css.map((cssContent, i) => {
+            const styleId = `style-${transaction.id}-${i}`;
+            React.useEffect(() => {
+              let styleElement = document.getElementById(styleId);
+              if (!styleElement) {
+                styleElement = document.createElement('style');
+                styleElement.id = styleId;
+                document.head.appendChild(styleElement);
+              }
+              styleElement.textContent = cssContent;
+              return () => styleElement.remove();
+            }, []);
+            return null;
+          })}
+
+          {/* Execute JavaScript */}
+          {js.map((jsContent, i) => {
+            React.useEffect(() => {
+              try {
+                // Create a new function to execute the code in a separate scope
+                const executeJS = new Function(jsContent);
+                executeJS();
+              } catch (error) {
+                console.error('Error executing JavaScript:', error);
+              }
+            }, []);
+            return null;
+          })}
+        </div>
+      );
+    }
+    return <div className="response">Invalid response format</div>;
   };
 
   // Handle incoming messages
@@ -334,8 +343,17 @@ function App() {
         })}
 
         <h2>Recent Transactions</h2>
-        {transactions.map(renderTransaction)}
-
+        {transactions.map(transaction => (
+          <div key={transaction.id} className="transaction">
+            <div className="transaction-meta">
+              From {transaction.provider_username} to {transaction.requester_username}
+              <br />
+              {new Date(transaction.created_at).toLocaleString()}
+            </div>
+            <div className="prompt">{transaction.prompt}</div>
+            {renderAIResponse(transaction)}
+          </div>
+        ))}
       </div>
 
       {promptRequest && (
@@ -377,15 +395,10 @@ function App() {
           <div className="modal-backdrop" onClick={() => setIncomingRequest(null)} />
           <div className="credit-request-modal">
             <h2>Incoming Credit Request</h2>
-            <div className="request-details">
-              <p>
-                <strong>{incomingRequest.requesterUsername}</strong> is requesting to use {incomingRequest.credits} credits
-              </p>
-              <h3>Request Prompt:</h3>
-              <div className="prompt-preview">
-                {incomingRequest.prompt}
-              </div>
-            </div>
+            <p>
+              <strong>{incomingRequest.requesterUsername}</strong> is requesting to use {incomingRequest.credits} credits
+            </p>
+            <div className="prompt">{incomingRequest.prompt}</div>
             <div className="button-group">
               <button onClick={handleRejectRequest} className="reject-button">Reject</button>
               <button onClick={handleAcceptRequest} className="accept-button">Accept & Process</button>
