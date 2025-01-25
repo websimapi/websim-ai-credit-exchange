@@ -203,33 +203,50 @@ function App() {
 
   // Function to render AI response content
   const renderAIResponse = (transaction) => {
-    if (typeof transaction.response === 'string') {
-      if (!transaction.parsed_response) {
-        // Handle legacy responses
-        return <div className="response">{transaction.response}</div>;
-      }
+    if (!transaction.response) return null;
 
-      const { html, css, js, text } = transaction.parsed_response;
+    // If it's a string response without parsed content, render directly
+    if (typeof transaction.response === 'string' && !transaction.parsed_response) {
+      return <div className="response">{transaction.response}</div>;
+    }
+
+    // Handle parsed response components
+    if (transaction.parsed_response) {
+      const { html = [], css = [], js = [], text = [] } = transaction.parsed_response;
 
       return (
         <div className="response-container">
-          {/* Render any extracted text */}
-          {text.map((txt, i) => (
-            <div key={`text-${i}`} className="response">{txt}</div>
+          {/* Render text content */}
+          {text.length > 0 && text.map((txt, i) => (
+            <div key={`text-${i}`} className="response">
+              {typeof txt === 'string' ? txt : JSON.stringify(txt)}
+            </div>
           ))}
 
-          {/* Render HTML in iframes */}
-          {html.map((htmlContent, i) => {
+          {/* Render HTML content in iframes */}
+          {html.length > 0 && html.map((htmlContent, i) => {
             const iframeId = `iframe-${transaction.id}-${i}`;
+            
             React.useEffect(() => {
               const iframe = document.getElementById(iframeId);
               if (iframe) {
                 const doc = iframe.contentDocument;
                 doc.open();
-                doc.write(htmlContent);
+                doc.write(`
+                  <!DOCTYPE html>
+                  <html>
+                    <head>
+                      <meta charset="UTF-8">
+                      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    </head>
+                    <body>
+                      ${typeof htmlContent === 'string' ? htmlContent : ''}
+                    </body>
+                  </html>
+                `);
                 doc.close();
               }
-            }, []);
+            }, [htmlContent]);
 
             return (
               <iframe 
@@ -237,12 +254,13 @@ function App() {
                 id={iframeId}
                 className="response-iframe"
                 sandbox="allow-scripts allow-same-origin"
+                title={`response-${i}`}
               />
             );
           })}
 
           {/* Apply CSS */}
-          {css.map((cssContent, i) => {
+          {css.length > 0 && css.map((cssContent, i) => {
             const styleId = `style-${transaction.id}-${i}`;
             React.useEffect(() => {
               let styleElement = document.getElementById(styleId);
@@ -251,29 +269,39 @@ function App() {
                 styleElement.id = styleId;
                 document.head.appendChild(styleElement);
               }
-              styleElement.textContent = cssContent;
+              styleElement.textContent = typeof cssContent === 'string' ? cssContent : '';
               return () => styleElement.remove();
-            }, []);
+            }, [cssContent]);
             return null;
           })}
 
           {/* Execute JavaScript */}
-          {js.map((jsContent, i) => {
+          {js.length > 0 && js.map((jsContent, i) => {
             React.useEffect(() => {
               try {
-                // Create a new function to execute the code in a separate scope
-                const executeJS = new Function(jsContent);
-                executeJS();
+                if (typeof jsContent === 'string') {
+                  // Create a new function to execute the code in a separate scope
+                  const executeJS = new Function(jsContent);
+                  executeJS();
+                }
               } catch (error) {
                 console.error('Error executing JavaScript:', error);
               }
-            }, []);
+            }, [jsContent]);
             return null;
           })}
         </div>
       );
     }
-    return <div className="response">Invalid response format</div>;
+
+    // Fallback for unexpected response format
+    return (
+      <div className="response">
+        {typeof transaction.response === 'string' 
+          ? transaction.response 
+          : JSON.stringify(transaction.response, null, 2)}
+      </div>
+    );
   };
 
   // Handle incoming messages
