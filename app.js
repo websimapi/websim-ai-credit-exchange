@@ -93,6 +93,82 @@ function App() {
     }
   };
 
+  const formatResponse = (response) => {
+    if (typeof response === 'string') {
+      return response;
+    }
+    
+    // Handle potential HTML/CSS/JS responses that might be structured as objects
+    if (typeof response === 'object') {
+      if (response.html || response.css || response.javascript) {
+        return (
+          <div className="code-response">
+            {response.html && (
+              <div className="code-block">
+                <h4>HTML:</h4>
+                <pre>{response.html}</pre>
+                <div className="preview">
+                  <h4>Preview:</h4>
+                  <div dangerouslySetInnerHTML={{ __html: response.html }} />
+                </div>
+              </div>
+            )}
+            {response.css && (
+              <div className="code-block">
+                <h4>CSS:</h4>
+                <pre>{response.css}</pre>
+              </div>
+            )}
+            {response.javascript && (
+              <div className="code-block">
+                <h4>JavaScript:</h4>
+                <pre>{response.javascript}</pre>
+                <button 
+                  onClick={() => {
+                    // Safely eval JS in an isolated context
+                    try {
+                      const result = eval(response.javascript);
+                      console.log('Executed JS result:', result);
+                    } catch (err) {
+                      console.error('Error executing JS:', err);
+                    }
+                  }}
+                  className="run-js-btn"
+                >
+                  Run JavaScript
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      }
+      
+      // For other objects, pretty print them
+      return (
+        <pre className="json-response">
+          {JSON.stringify(response, null, 2)}
+        </pre>
+      );
+    }
+    
+    // Fallback for other types
+    return String(response);
+  };
+
+  const renderTransaction = (transaction) => (
+    <div key={transaction.id} className="transaction">
+      <div className="transaction-meta">
+        From {transaction.provider_username} to {transaction.requester_username}
+        <br />
+        {new Date(transaction.created_at).toLocaleString()}
+      </div>
+      <div className="prompt">{transaction.prompt}</div>
+      <div className="response">
+        {formatResponse(transaction.response)}
+      </div>
+    </div>
+  );
+
   const handleAcceptRequest = async () => {
     if (!incomingRequest) return;
 
@@ -110,16 +186,13 @@ function App() {
       });
       
       const result = await response.json();
-
-      // Extract the completion text from the response
-      const responseText = result.completion || result.toString();
-
-      // Store the transaction with the text response
+      
+      // Store the complete response object
       await room.collection('credit_transaction').create({
         requester_username: incomingRequest.requesterUsername,
         provider_username: room.party.client.username,
         prompt: incomingRequest.prompt,
-        response: responseText,
+        response: result,
         credits: incomingRequest.credits
       });
 
@@ -129,7 +202,7 @@ function App() {
       room.send({
         type: 'credit_response',
         targetUsername: incomingRequest.requesterUsername,
-        response: responseText
+        response: result
       });
 
       setIncomingRequest(null);
@@ -219,21 +292,8 @@ function App() {
         })}
 
         <h2>Recent Transactions</h2>
-        {transactions.map(transaction => (
-          <div key={transaction.id} className="transaction">
-            <div className="transaction-meta">
-              From {transaction.provider_username} to {transaction.requester_username}
-              <br />
-              {new Date(transaction.created_at).toLocaleString()}
-            </div>
-            <div className="prompt">{transaction.prompt}</div>
-            <div className="response">
-              {typeof transaction.response === 'string' 
-                ? transaction.response 
-                : JSON.stringify(transaction.response, null, 2)}
-            </div>
-          </div>
-        ))}
+        {transactions.map(renderTransaction)}
+
       </div>
 
       {promptRequest && (

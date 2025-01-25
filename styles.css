@@ -195,3 +195,66 @@ input[type="number"] {
   color: #666;
   font-size: 0.9rem;
 }
+
+.code-response {
+  background: #1e1e1e;
+  color: #d4d4d4;
+  padding: 1rem;
+  border-radius: 4px;
+  margin: 0.5rem 0;
+}
+
+.code-block {
+  margin: 1rem 0;
+}
+
+.code-block h4 {
+  color: #fff;
+  margin-bottom: 0.5rem;
+}
+
+.code-block pre {
+  background: #2d2d2d;
+  padding: 1rem;
+  border-radius: 4px;
+  overflow-x: auto;
+  font-family: 'Consolas', 'Monaco', monospace;
+  white-space: pre-wrap;
+}
+
+.preview {
+  background: white;
+  padding: 1rem;
+  border-radius: 4px;
+  margin-top: 1rem;
+  color: #1a1a1a;
+}
+
+.preview h4 {
+  color: #1a1a1a;
+}
+
+.json-response {
+  background: #2d2d2d;
+  color: #d4d4d4;
+  padding: 1rem;
+  border-radius: 4px;
+  font-family: 'Consolas', 'Monaco', monospace;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.run-js-btn {
+  background: #4CAF50;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  cursor: pointer;
+  margin-top: 0.5rem;
+  font-size: 14px;
+}
+
+.run-js-btn:hover {
+  background: #45a049;
+}
